@@ -1,0 +1,234 @@
+/* The token contract, and the whole of this site's art direction: :root holds
+   the values, @theme inline turns them into utilities. Two schemes: light, and
+   the `.dark` one the owner asked for, switched from the header. Both are
+   written here, both in oklch, and a component never names a colour itself.
+
+   Four colour roles: white paper with light grey bands carries most of a page,
+   midnight navy is the ink and the dark bands, electric blue is the primary
+   action and the one accent — a fill with a white label, and the single accent
+   on the navy bands. Violet appears only in the hero and closing gradients. */
+:root {
+  /* White paper ground, midnight ink: 17.9:1 */
+  --background: oklch(0.994 0 0);
+  --foreground: oklch(0.252 0.048 264);
+  /* Raised surface — a whisper cooler than paper, for panels */
+  --card: oklch(0.998 0 0);
+  --card-foreground: oklch(0.252 0.048 264);
+  --popover: oklch(0.998 0 0);
+  --popover-foreground: oklch(0.252 0.048 264);
+  /* Midnight navy: the page's dark ground, and the ink's own colour */
+  --primary: oklch(0.252 0.048 264);
+  --primary-foreground: oklch(0.994 0 0);
+  /* Light grey band for alternating sections */
+  --secondary: oklch(0.968 0.005 258);
+  --secondary-foreground: oklch(0.252 0.048 264);
+  --muted: oklch(0.963 0.005 258);
+  --muted-foreground: oklch(0.462 0.025 262);
+  --accent: oklch(0.963 0.005 258);
+  --accent-foreground: oklch(0.252 0.048 264);
+  --destructive: oklch(0.505 0.19 27);
+  --border: oklch(0.9 0.008 260);
+  --input: oklch(0.88 0.01 260);
+  --ring: oklch(0.56 0.17 264);
+  /* Electric blue: fills with white labels only. White on it is 6:1. */
+  --electric: oklch(0.546 0.216 264);
+  --electric-foreground: oklch(0.994 0 0);
+  /* The same blue lifted for type or a mark on a navy band */
+  --electric-light: oklch(0.79 0.13 262);
+  /* Violet: a wash only — never type. */
+  --wash-violet: oklch(0.62 0.16 300);
+  /* Success, for a verified or sent state inside a built interface */
+  --positive: oklch(0.55 0.12 162);
+
+  --font-heading: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-label: "Manrope", ui-sans-serif, system-ui, sans-serif;
+
+  --radius: 0.625rem;
+  /* A pill radius is for controls. Panels take the same corner up to a bound,
+     so nothing in the interface is a lozenge. */
+  --radius-panel: min(var(--radius), 1.25rem);
+  --shadow: 0 1px 2px oklch(0.252 0.048 264 / 0.06), 0 20px 44px -20px oklch(0.252 0.048 264 / 0.22);
+
+  --hero-size: clamp(2.6rem, 4.6vw, 4.15rem);
+  --hero-mobile: clamp(2.15rem, 8.6vw, 2.9rem);
+  --heading-tracking: -0.032em;
+  --heading-line: 1.08;
+  --heading-weight: 800;
+  --body-size: 1rem;
+  --body-line: 1.62;
+
+  --content-width: 1180px;
+  --gutter: clamp(1.25rem, 4vw, 3rem);
+  --section-space: clamp(3.5rem, 7vw, 6rem);
+  --layout-gap: 2rem;
+  /* The move's own timing: feedback fast, arrivals slow, particles at the mark. */
+  --motion-fast: 180ms;
+  --motion-slow: 620ms;
+  --motion-mark: 420ms;
+  --stagger-step: 90ms;
+  --steps-gap: 220ms;
+  --ease-out: cubic-bezier(0.16, 0.84, 0.3, 1);
+}
+
+/* The dark scheme. Same roles, re-lit: navy becomes the ground, paper the ink,
+   and the blue is lifted because the one at 0.546 is too close to navy to read
+   as an action against it. Measured: paper ink on this navy is 16.9:1, white
+   on the lifted blue is 6.4:1. Switched by `.dark` on <html>. */
+.dark {
+  --background: oklch(0.208 0.04 264);
+  --foreground: oklch(0.972 0.004 260);
+  --card: oklch(0.248 0.042 264);
+  --card-foreground: oklch(0.972 0.004 260);
+  --popover: oklch(0.248 0.042 264);
+  --popover-foreground: oklch(0.972 0.004 260);
+  --primary: oklch(0.278 0.046 264);
+  --primary-foreground: oklch(0.972 0.004 260);
+  --secondary: oklch(0.278 0.038 264);
+  --secondary-foreground: oklch(0.972 0.004 260);
+  --muted: oklch(0.288 0.036 264);
+  --muted-foreground: oklch(0.762 0.02 262);
+  --accent: oklch(0.312 0.042 264);
+  --accent-foreground: oklch(0.972 0.004 260);
+  --border: oklch(0.352 0.036 264);
+  --input: oklch(0.382 0.036 264);
+  --ring: oklch(0.74 0.14 262);
+  --electric: oklch(0.612 0.196 264);
+  --electric-foreground: oklch(0.994 0 0);
+  --electric-light: oklch(0.83 0.11 262);
+  --wash-violet: oklch(0.7 0.15 300);
+  --positive: oklch(0.78 0.14 165);
+  --shadow: 0 1px 2px oklch(0.16 0.04 264 / 0.5), 0 22px 48px -22px oklch(0.14 0.04 264 / 0.7);
+}
+
+/* The named motion this site uses. Keyframes live here so a component never
+   writes a duration or a curve of its own, and index.css turns them off under
+   prefers-reduced-motion — where each of them ends on the finished state. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes draw-rule {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* A panel opening from the corner that opened it. */
+@keyframes panel-open {
+  from {
+    opacity: 0;
+    transform: translateY(-0.35rem) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* A floating card arriving beside the hero subject. */
+@keyframes float-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.6rem) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* A card drifting, slowly, so the field around the subject feels alive. */
+@keyframes drift {
+  0% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-0.5rem);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+/* The environment dot drifting under the neon field. */
+@keyframes orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The step's numbered marker filling as its step arrives. */
+@keyframes mark-fill {
+  from {
+    transform: scale(0.6);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-electric: var(--electric);
+  --color-electric-foreground: var(--electric-foreground);
+  --color-electric-light: var(--electric-light);
+  --color-violet: var(--wash-violet);
+  --color-positive: var(--positive);
+
+  --font-sans: var(--font-body);
+  --font-display: var(--font-heading);
+  --font-label-family: var(--font-label);
+  --font-mono: ui-monospace, SFMono-Regular, monospace;
+
+  /* shadcn's own mapping: rounded-md is the control, rounded-xl the panel. */
+  --radius-sm: max(0px, calc(var(--radius-panel) - 4px));
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius-panel);
+  --radius-xl: calc(var(--radius-panel) + 4px);
+
+  --shadow-raised: var(--shadow);
+  --spacing-gutter: var(--gutter);
+  --spacing-section: var(--section-space);
+  --spacing-layout: var(--layout-gap);
+  --container-content: var(--content-width);
+}

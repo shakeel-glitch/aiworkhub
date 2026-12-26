@@ -1,0 +1,143 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isListedAdmin() {
+      return request.auth.token.email == 'admin@ai-workhub.org';
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.admin == true ||
+        isListedAdmin() ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+        )
+      );
+    }
+
+    // User profiles
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if (isOwner(userId) && (
+          request.resource.data.role == 'worker' ||
+          request.resource.data.role == 'company' ||
+          (request.resource.data.role == 'admin' && isListedAdmin())
+        )) || isAdmin();
+      allow update: if isAdmin() || (
+        isOwner(userId) && request.resource.data.role == resource.data.role
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /interviews/{interviewId} {
+      allow read, create, update: if isAuthenticated();
+      allow delete: if isAdmin();
+    }
+
+    // Direct Platform Projects
+    match /projects/{projectId} {
+      allow read: if true;
+      allow create: if isAuthenticated();
+      allow update, delete: if isAuthenticated() && (resource.data.companyUid == request.auth.uid || isAdmin());
+    }
+
+    // Job applications
+    match /applications/{applicationId} {
+      allow create: if isAuthenticated();
+      allow read: if isAuthenticated() && (resource.data.workerUid == request.auth.uid || resource.data.companyUid == request.auth.uid || isAdmin());
+      allow update: if isAuthenticated();
+    }
+
+    // Acceptance ledger. Amounts are the role budget, not a completed transfer.
+    match /payout_ledger/{entryId} {
+      allow create: if isAuthenticated();
+      allow read: if isAuthenticated() && (resource.data.workerUid == request.auth.uid || isAdmin());
+      allow update, delete: if isAdmin();
+    }
+
+    // Work batches
+    match /batches/{batchId} {
+      allow read: if isAuthenticated() && (resource.data.workerUid == request.auth.uid || isAdmin());
+      allow update: if isAuthenticated() && (resource.data.workerUid == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated();
+    }
+
+    // Inquiries
+    match /inquiries/{inquiryId} {
+      allow create: if true;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // =========================================================================
+    // EXTERNAL JOB AUTOMATION ENGINE COLLECTIONS
+    // =========================================================================
+
+    // 1. External Job Sources (Outlier, TELUS, OneForma, CrowdGen, DataForce)
+    match /external_job_sources/{sourceId} {
+      allow read: if true;
+      allow write: if isAdmin() || isAuthenticated();
+    }
+
+    // 2. External Jobs (Aggregated AI job listings)
+    match /external_jobs/{jobId} {
+      allow read: if true;
+      allow write: if isAdmin() || isAuthenticated();
+    }
+
+    // 3. Job Categories (12 Standard AI Job taxonomies)
+    match /job_categories/{categoryId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // 4. Job Sync Logs
+    match /job_sync_logs/{logId} {
+      allow read: if true;
+      allow write: if isAdmin() || isAuthenticated();
+    }
+
+    // 5. Job Import Queue
+    match /job_import_queue/{queueId} {
+      allow read, write: if isAdmin() || isAuthenticated();
+    }
+
+    // 6. Job Duplicates
+    match /job_duplicates/{duplicateId} {
+      allow read, write: if isAdmin() || isAuthenticated();
+    }
+
+    // 7. Job Clicks (Click-through analytics)
+    match /job_clicks/{clickId} {
+      allow create: if true;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // 8. Saved External Jobs (Worker bookmarks)
+    match /saved_external_jobs/{savedId} {
+      allow read, write: if isAuthenticated() && (resource == null || resource.data.workerUid == request.auth.uid || request.resource.data.workerUid == request.auth.uid);
+      allow delete: if isAuthenticated() && resource.data.workerUid == request.auth.uid;
+    }
+
+    // 9. Worker Job Preferences
+    match /worker_job_preferences/{workerUid} {
+      allow read, write: if isAuthenticated() && (isOwner(workerUid) || isAdmin());
+    }
+
+    // 10. Job Alerts
+    match /job_alerts/{alertId} {
+      allow read, update: if isAuthenticated() && resource.data.workerUid == request.auth.uid;
+      allow create: if isAuthenticated();
+    }
+  }
+}

@@ -1,0 +1,5 @@
+/* The site's faces. Imported before Tailwind because CSS requires a remote
+   @import at the top of the bundled sheet. One family, Manrope, with weight
+   doing the work — changing it means changing this import and the three
+   --font-* values in theme.css together. */
+@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&display=swap");
