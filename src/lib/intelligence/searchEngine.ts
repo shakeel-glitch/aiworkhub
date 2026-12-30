@@ -14,7 +14,7 @@
 
 import type { ExternalJob, AiJobCategory } from '../externalJobs'
 import { generateDenseVector128, cosineSimilarity128 } from './vectorEngine'
-import { containsSearchPhrase, expandFuzzyQueryTokens, normalizeSearchText } from './searchQuality.mjs'
+import { containsSearchPhrase, expandFuzzyQueryTokens, isSearchToken, normalizeSearchText } from './searchQuality.mjs'
 
 export interface SearchQueryOptions {
   query: string
@@ -97,7 +97,7 @@ export function expandQuery(query: string): string {
 function tokenize(text: string): string[] {
   return normalizeSearchText(text)
     .split(/\s+/)
-    .filter((w) => w.length > 2 && !STOP_WORDS.has(w))
+    .filter((w) => isSearchToken(w) && !STOP_WORDS.has(w))
 }
 
 export class GlobalJobSearchEngine {
@@ -199,7 +199,7 @@ export class GlobalJobSearchEngine {
       limit = 20,
     } = options
 
-    const expandedQueryText = expandQuery(query)
+    const expandedQueryText = expandQuery(normalizeSearchText(query))
     const queryTokens = tokenize(expandedQueryText)
     const fuzzyTokens = expandFuzzyQueryTokens(queryTokens, this.invertedIndex.keys())
     const rankedQueryTokens = Array.from(new Set([...queryTokens, ...fuzzyTokens]))
