@@ -14,12 +14,14 @@
 
 import type { ExternalJob, AiJobCategory } from '../externalJobs'
 import { generateDenseVector128, cosineSimilarity128 } from './vectorEngine'
-import { expandFuzzyQueryTokens, normalizeSearchText } from './searchQuality.mjs'
+import { containsSearchPhrase, expandFuzzyQueryTokens, normalizeSearchText } from './searchQuality.mjs'
 
 export interface SearchQueryOptions {
   query: string
   category?: AiJobCategory | 'All'
   isRemoteOnly?: boolean
+  sourceId?: string
+  language?: string
   requiredSkills?: string[]
   country?: string
   limit?: number
@@ -190,6 +192,8 @@ export class GlobalJobSearchEngine {
       query,
       category,
       isRemoteOnly,
+      sourceId,
+      language,
       requiredSkills,
       country,
       limit = 20,
@@ -211,6 +215,12 @@ export class GlobalJobSearchEngine {
         continue
       }
       if (isRemoteOnly && !j.isRemote) {
+        continue
+      }
+      if (sourceId && j.sourceId !== sourceId) {
+        continue
+      }
+      if (language && !(j.languages || []).some((item) => item.toLowerCase() === language.toLowerCase())) {
         continue
       }
       if (country && j.countryEligibility && !j.countryEligibility.includes(country) && !j.countryEligibility.includes('Global')) {
@@ -279,12 +289,12 @@ export class GlobalJobSearchEngine {
       let rrfScore = (1.0 / (k_rrf + r_bm25)) + (1.0 / (k_rrf + r_vec))
 
       const matchReasons: string[] = []
-      const normalizedTitle = normalizeSearchText(j.title)
-      const normalizedCompany = normalizeSearchText(j.company)
-      const normalizedContent = normalizeSearchText(`${j.title} ${j.company} ${j.blurb || ''} ${j.description || ''} ${j.location || ''} ${j.category || ''}`)
-      const exactTitleOrCompanyPhrase = normalizedQuery.length > 0 &&
-        (normalizedTitle.includes(normalizedQuery) || normalizedCompany.includes(normalizedQuery))
-      const exactContentPhrase = normalizedQuery.length > 0 && normalizedContent.includes(normalizedQuery)
+      const exactTitleOrCompanyPhrase =
+        containsSearchPhrase(j.title, normalizedQuery) || containsSearchPhrase(j.company, normalizedQuery)
+      const exactContentPhrase = containsSearchPhrase(
+        `${j.title} ${j.company} ${j.blurb || ''} ${j.description || ''} ${j.location || ''} ${j.category || ''}`,
+        normalizedQuery
+      )
       if (exactTitleOrCompanyPhrase) {
         rrfScore *= 1.35
         matchReasons.push('Exact title or company phrase')
