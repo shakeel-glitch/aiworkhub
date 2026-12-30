@@ -401,15 +401,11 @@ export default function FindJobs() {
         query: trimmedQ,
         category: selectedCategory !== 'All' ? (selectedCategory as any) : undefined,
         isRemoteOnly: remoteOnly,
+        sourceId: selectedSource !== 'all' ? selectedSource : undefined,
+        language: language !== 'Any language' ? language : undefined,
         limit: 100,
       })
-      return searchHits
-        .map((h) => h.job)
-        .filter((j) => {
-          if (selectedSource !== 'all' && j.sourceId !== selectedSource) return false
-          if (language !== 'Any language' && !j.languages.includes(language)) return false
-          return true
-        })
+      return searchHits.map((h) => h.job)
     }
 
     return externalJobs.filter((j) => {
