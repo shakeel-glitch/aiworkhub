@@ -46,7 +46,7 @@ export function editDistanceAtMostOne(left, right) {
  * query token. Short tokens are excluded to avoid noisy matches.
  */
 export function expandFuzzyQueryTokens(queryTokens, vocabulary) {
-  const terms = Array.from(new Set((vocabulary || []).filter((term) => typeof term === 'string')))
+  const terms = Array.from(new Set(Array.from(vocabulary || []).filter((term) => typeof term === 'string')))
   const expansions = new Set()
 
   for (const token of queryTokens || []) {
