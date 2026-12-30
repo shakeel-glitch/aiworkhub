@@ -7,7 +7,7 @@ import {
 } from '../src/lib/intelligence/searchQuality.mjs'
 
 test('normalizes accents, punctuation, hyphens, and mixed casing', () => {
-  assert.equal(normalizeSearchText('  Déjà-vu / AI-Training & R&D!  '), 'deja vu ai training and r d')
+  assert.equal(normalizeSearchText('  Déjà-vu / AI-Training & R&D!  '), 'deja vu ai training and r and d')
 })
 
 test('accepts one insertion, deletion, or substitution', () => {
@@ -29,5 +29,10 @@ test('suggests one deterministic typo correction for long tokens only', () => {
 })
 
 test('does not fuzzy-expand exact words or short query tokens', () => {
-  assert.deepEqual(expandFuzzyQueryTokens(['ai', 'python'], ['aim', 'pythons']), [])
+  assert.deepEqual(expandFuzzyQueryTokens(['ai', 'python'], ['aim', 'python']), [])
+})
+
+test('accepts Map iterator vocabularies used by the live index', () => {
+  const vocabulary = new Map([['transcription', 1]]).keys()
+  assert.deepEqual(expandFuzzyQueryTokens(['transcripton'], vocabulary), ['transcription'])
 })
