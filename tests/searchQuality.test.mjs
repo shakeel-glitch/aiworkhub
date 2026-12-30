@@ -42,3 +42,11 @@ test('matches whole phrases without substring false positives', async () => {
   assert.equal(containsSearchPhrase('Senior AI Training Specialist', 'ai training'), true)
   assert.equal(containsSearchPhrase('Education coordinator', 'cat'), false)
 })
+
+test('keeps common technical acronyms searchable while ignoring arbitrary short tokens', async () => {
+  const { isSearchToken } = await import('../src/lib/intelligence/searchQuality.mjs')
+  assert.equal(isSearchToken('ai'), true)
+  assert.equal(isSearchToken('ml'), true)
+  assert.equal(isSearchToken('python'), true)
+  assert.equal(isSearchToken('hr'), false)
+})
