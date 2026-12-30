@@ -66,3 +66,9 @@ export function containsSearchPhrase(text, phrase) {
   if (!normalizedPhrase) return false
   return ` ${normalizeSearchText(text)} `.includes(` ${normalizedPhrase} `)
 }
+
+const SEARCH_ACRONYMS = new Set(['ai', 'ml', 'js', 'ts', 'py'])
+
+export function isSearchToken(token) {
+  return typeof token === 'string' && (token.length > 2 || SEARCH_ACRONYMS.has(token))
+}
