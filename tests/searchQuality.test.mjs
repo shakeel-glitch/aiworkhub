@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  editDistanceAtMostOne,
+  expandFuzzyQueryTokens,
+  normalizeSearchText,
+} from '../src/lib/intelligence/searchQuality.mjs'
+
+test('normalizes accents, punctuation, hyphens, and mixed casing', () => {
+  assert.equal(normalizeSearchText('  Déjà-vu / AI-Training & R&D!  '), 'deja vu ai training and r d')
+})
+
+test('accepts one insertion, deletion, or substitution', () => {
+  assert.equal(editDistanceAtMostOne('transcripton', 'transcription'), true)
+  assert.equal(editDistanceAtMostOne('python', 'pythn'), true)
+  assert.equal(editDistanceAtMostOne('python', 'pythox'), true)
+})
+
+test('rejects multiple edits and unrelated terms', () => {
+  assert.equal(editDistanceAtMostOne('transcripton', 'translation'), false)
+  assert.equal(editDistanceAtMostOne('python', 'manager'), false)
+})
+
+test('suggests one deterministic typo correction for long tokens only', () => {
+  assert.deepEqual(
+    expandFuzzyQueryTokens(['transcripton', 'ai', 'python'], ['transcription', 'transcriptional', 'python']),
+    ['transcription']
+  )
+})
+
+test('does not fuzzy-expand exact words or short query tokens', () => {
+  assert.deepEqual(expandFuzzyQueryTokens(['ai', 'python'], ['aim', 'pythons']), [])
+})
