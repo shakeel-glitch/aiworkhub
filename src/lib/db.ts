@@ -20,6 +20,7 @@ import {
 } from 'firebase/firestore'
 import { db, firebaseConfig } from './firebase'
 import type { Project } from '@/data/projects'
+import { hasApplicationForJob } from '../../plugins/applicationDedup.mjs'
 
 export type UserRole = 'worker' | 'company' | 'admin'
 
@@ -455,6 +456,36 @@ export async function autoApplyJobs(
   const appliedApplications: JobApplication[] = []
 
   for (const job of targetJobs) {
+    const localKey = `aiwh_applications_${workerProfile.workerUid}`
+    const globalKey = 'aiwh_all_applications'
+    let localApplications: JobApplication[] = []
+    try {
+      const personal: JobApplication[] = JSON.parse(localStorage.getItem(localKey) || '[]')
+      const global: JobApplication[] = JSON.parse(localStorage.getItem(globalKey) || '[]')
+      localApplications = [
+        ...(Array.isArray(personal) ? personal : []),
+        ...(Array.isArray(global) ? global : []),
+      ]
+    } catch {
+      // Corrupt local cache is ignored; Firestore remains the source of truth.
+    }
+
+    if (hasApplicationForJob(localApplications, workerProfile.workerUid, job.id)) continue
+
+    // Check the cloud before creating a new ID: auto-apply can be run from
+    // multiple tabs/devices, so localStorage alone cannot prevent duplicates.
+    try {
+      const existing = await withTimeout(getDocs(query(
+        collection(db, 'applications'),
+        where('workerUid', '==', workerProfile.workerUid),
+        where('projectId', '==', job.id)
+      )), 4000)
+      if (!existing.empty) continue
+    } catch (error) {
+      console.warn('Skipped auto-apply because duplicate status could not be verified:', error)
+      continue
+    }
+
     const appId = `app_auto_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
     const application: JobApplication = {
       id: appId,
@@ -477,26 +508,15 @@ export async function autoApplyJobs(
       appliedAt: new Date().toISOString(),
     }
 
-    // Save to worker's personal storage
-    const localKey = `aiwh_applications_${workerProfile.workerUid}`
+    // Keep both local views in sync after the cloud write succeeds.
     try {
-      const existing: JobApplication[] = JSON.parse(localStorage.getItem(localKey) || '[]')
-      // avoid duplicate
-      if (!existing.some((a) => a.projectId === job.id)) {
-        existing.unshift(application)
-        localStorage.setItem(localKey, JSON.stringify(existing))
-      }
-    } catch {}
-
-    // Save to global recruiter & admin pool
-    const globalKey = 'aiwh_all_applications'
-    try {
-      const allApps: JobApplication[] = JSON.parse(localStorage.getItem(globalKey) || '[]')
-      if (!allApps.some((a) => a.projectId === job.id && a.workerUid === workerProfile.workerUid)) {
-        allApps.unshift(application)
-        localStorage.setItem(globalKey, JSON.stringify(allApps))
-      }
-    } catch {}
+      const personal: JobApplication[] = JSON.parse(localStorage.getItem(localKey) || '[]')
+      const global: JobApplication[] = JSON.parse(localStorage.getItem(globalKey) || '[]')
+      localStorage.setItem(localKey, JSON.stringify([application, ...(Array.isArray(personal) ? personal : [])]))
+      localStorage.setItem(globalKey, JSON.stringify([application, ...(Array.isArray(global) ? global : [])]))
+    } catch {
+      // Local caching is best-effort; the Firestore write has already succeeded.
+    }
 
     try {
       await setDoc(doc(db, 'applications', appId), {
