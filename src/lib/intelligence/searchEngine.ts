@@ -14,6 +14,7 @@
 
 import type { ExternalJob, AiJobCategory } from '../externalJobs'
 import { generateDenseVector128, cosineSimilarity128 } from './vectorEngine'
+import { expandFuzzyQueryTokens, normalizeSearchText } from './searchQuality.mjs'
 
 export interface SearchQueryOptions {
   query: string
@@ -92,9 +93,7 @@ export function expandQuery(query: string): string {
 }
 
 function tokenize(text: string): string[] {
-  return (text || '')
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
+  return normalizeSearchText(text)
     .split(/\s+/)
     .filter((w) => w.length > 2 && !STOP_WORDS.has(w))
 }
@@ -122,7 +121,7 @@ export class GlobalJobSearchEngine {
     for (const job of jobs) {
       if (job.status === 'expired') continue
 
-      const content = `${job.title} ${job.company} ${job.blurb || ''} ${(job.skills || []).join(' ')} ${(job.languages || []).join(' ')}`
+      const content = `${job.title} ${job.company} ${job.blurb || ''} ${job.description || ''} ${job.category || ''} ${job.location || ''} ${job.sourceName || ''} ${(job.skills || []).join(' ')} ${(job.languages || []).join(' ')}`
       const tokens = tokenize(content)
       const termFrequencies = new Map<string, number>()
 
@@ -198,6 +197,9 @@ export class GlobalJobSearchEngine {
 
     const expandedQueryText = expandQuery(query)
     const queryTokens = tokenize(expandedQueryText)
+    const fuzzyTokens = expandFuzzyQueryTokens(queryTokens, this.invertedIndex.keys())
+    const rankedQueryTokens = Array.from(new Set([...queryTokens, ...fuzzyTokens]))
+    const normalizedQuery = normalizeSearchText(query)
     const queryVector = query.trim() ? generateDenseVector128(expandedQueryText) : []
 
     // 1. Pre-filter by metadata
@@ -215,7 +217,7 @@ export class GlobalJobSearchEngine {
         continue
       }
       if (requiredSkills && requiredSkills.length > 0) {
-        const hasSkill = requiredSkills.some((s) => (j.skills || []).includes(s))
+        const hasSkill = requiredSkills.every((s) => (j.skills || []).some((jobSkill) => jobSkill.toLowerCase() === s.toLowerCase()))
         if (!hasSkill) continue
       }
 
@@ -224,10 +226,31 @@ export class GlobalJobSearchEngine {
 
     if (candidates.length === 0) return []
 
+    // Empty searches are a browse experience, not a semantic similarity query.
+    // Use a stable newest-first order rather than arbitrary vector/freshness scores.
+    if (queryTokens.length === 0) {
+      return candidates
+        .slice()
+        .sort((a, b) => {
+          const aTime = Date.parse(a.job.publishedAt || '') || 0
+          const bTime = Date.parse(b.job.publishedAt || '') || 0
+          return bTime - aTime || a.job.id.localeCompare(b.job.id)
+        })
+        .slice(0, limit)
+        .map((doc) => ({
+          job: doc.job,
+          score: 0,
+          bm25Rank: undefined,
+          vectorRank: undefined,
+          matchReasons: ['Newest listing'],
+          relevanceConfidence: 0,
+        }))
+    }
+
     // 2. Compute BM25 scores
     const bm25Scored = candidates.map((doc) => ({
       doc,
-      score: queryTokens.length > 0 ? this.scoreBM25(doc, queryTokens) : 1.0,
+      score: this.scoreBM25(doc, rankedQueryTokens),
     }))
     bm25Scored.sort((a, b) => b.score - a.score)
 
@@ -256,6 +279,22 @@ export class GlobalJobSearchEngine {
       let rrfScore = (1.0 / (k_rrf + r_bm25)) + (1.0 / (k_rrf + r_vec))
 
       const matchReasons: string[] = []
+      const normalizedTitle = normalizeSearchText(j.title)
+      const normalizedCompany = normalizeSearchText(j.company)
+      const normalizedContent = normalizeSearchText(`${j.title} ${j.company} ${j.blurb || ''} ${j.description || ''} ${j.location || ''} ${j.category || ''}`)
+      const exactTitleOrCompanyPhrase = normalizedQuery.length > 0 &&
+        (normalizedTitle.includes(normalizedQuery) || normalizedCompany.includes(normalizedQuery))
+      const exactContentPhrase = normalizedQuery.length > 0 && normalizedContent.includes(normalizedQuery)
+      if (exactTitleOrCompanyPhrase) {
+        rrfScore *= 1.35
+        matchReasons.push('Exact title or company phrase')
+      } else if (exactContentPhrase) {
+        rrfScore *= 1.12
+        matchReasons.push('Exact phrase match')
+      }
+      if (fuzzyTokens.some((token) => doc.termFrequencies.has(token))) {
+        matchReasons.push('Typo-tolerant keyword match')
+      }
       if (r_bm25 <= 5 && queryTokens.length > 0) {
         matchReasons.push('Top lexical keyword match')
       }
@@ -389,7 +428,7 @@ export class GlobalJobSearchEngine {
       return { success: false, latencyMs: 0 }
     }
 
-    const content = `${job.title} ${job.company} ${job.blurb || ''} ${(job.skills || []).join(' ')} ${(job.languages || []).join(' ')}`
+    const content = `${job.title} ${job.company} ${job.blurb || ''} ${job.description || ''} ${job.category || ''} ${job.location || ''} ${job.sourceName || ''} ${(job.skills || []).join(' ')} ${(job.languages || []).join(' ')}`
     const tokens = tokenize(content)
     const termFrequencies = new Map<string, number>()
 
