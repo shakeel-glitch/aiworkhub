@@ -36,3 +36,9 @@ test('accepts Map iterator vocabularies used by the live index', () => {
   const vocabulary = new Map([['transcription', 1]]).keys()
   assert.deepEqual(expandFuzzyQueryTokens(['transcripton'], vocabulary), ['transcription'])
 })
+
+test('matches whole phrases without substring false positives', async () => {
+  const { containsSearchPhrase } = await import('../src/lib/intelligence/searchQuality.mjs')
+  assert.equal(containsSearchPhrase('Senior AI Training Specialist', 'ai training'), true)
+  assert.equal(containsSearchPhrase('Education coordinator', 'cat'), false)
+})
