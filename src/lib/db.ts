@@ -20,6 +20,7 @@ import {
 } from 'firebase/firestore'
 import { db, firebaseConfig } from './firebase'
 import type { Project } from '@/data/projects'
+import { hasApplicationForJob } from '../../plugins/applicationDedup.mjs'
 
 export type UserRole = 'worker' | 'company' | 'admin'
 
@@ -469,9 +470,7 @@ export async function autoApplyJobs(
       // Corrupt local cache is ignored; Firestore remains the source of truth.
     }
 
-    if (localApplications.some((item) =>
-      item.workerUid === workerProfile.workerUid && item.projectId === job.id
-    )) continue
+    if (hasApplicationForJob(localApplications, workerProfile.workerUid, job.id)) continue
 
     // Check the cloud before creating a new ID: auto-apply can be run from
     // multiple tabs/devices, so localStorage alone cannot prevent duplicates.
