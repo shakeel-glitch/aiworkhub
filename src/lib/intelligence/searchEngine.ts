@@ -336,7 +336,13 @@ export class GlobalJobSearchEngine {
       }
     })
 
-    finalResults.sort((a, b) => b.score - a.score)
+    finalResults.sort((a, b) => {
+      const scoreDifference = b.score - a.score
+      if (scoreDifference !== 0) return scoreDifference
+      const aTime = Date.parse(a.job.publishedAt || '') || 0
+      const bTime = Date.parse(b.job.publishedAt || '') || 0
+      return bTime - aTime || a.job.id.localeCompare(b.job.id)
+    })
     return finalResults.slice(0, limit)
   }
 
@@ -428,15 +434,45 @@ export class GlobalJobSearchEngine {
     return this.documents.size
   }
 
+  /** Remove an old document from every index structure before it is replaced or expires. */
+  private removeIndexedDocument(jobId: string): void {
+    const existing = this.documents.get(jobId)
+    if (!existing) return
+
+    this.documents.delete(jobId)
+    this.totalDocLength -= existing.docLength
+
+    for (const term of existing.termFrequencies.keys()) {
+      const postings = this.invertedIndex.get(term)
+      postings?.delete(jobId)
+      if (!postings || postings.size === 0) this.invertedIndex.delete(term)
+
+      const frequency = this.docFrequencies.get(term) || 0
+      if (frequency <= 1) this.docFrequencies.delete(term)
+      else this.docFrequencies.set(term, frequency - 1)
+    }
+
+    this.avgDocLength = this.documents.size > 0
+      ? this.totalDocLength / this.documents.size
+      : 0
+  }
+
   /**
    * Incrementally indexes a single verified job immediately into the BM25 inverted index
    * and dense 128D vector store without requiring a full reindex.
    */
   public indexJobImmediately(job: ExternalJob): { success: boolean; latencyMs: number } {
     const t0 = performance.now()
-    if (!job || !job.id || job.status === 'expired') {
+    if (!job || !job.id) {
       return { success: false, latencyMs: 0 }
     }
+    if (job.status === 'expired') {
+      this.removeIndexedDocument(job.id)
+      return { success: false, latencyMs: Number(Math.max(0.01, performance.now() - t0).toFixed(2)) }
+    }
+
+    // Remove prior postings and document-frequency counts before re-indexing.
+    this.removeIndexedDocument(job.id)
 
     const content = `${job.title} ${job.company} ${job.blurb || ''} ${job.description || ''} ${job.category || ''} ${job.location || ''} ${job.sourceName || ''} ${(job.skills || []).join(' ')} ${(job.languages || []).join(' ')}`
     const tokens = tokenize(content)
@@ -447,12 +483,6 @@ export class GlobalJobSearchEngine {
     }
 
     const docLength = tokens.length
-
-    // If document previously existed, remove its old length from total
-    const existing = this.documents.get(job.id)
-    if (existing) {
-      this.totalDocLength -= existing.docLength
-    }
 
     this.totalDocLength += docLength
     const vector = generateDenseVector128(content)
