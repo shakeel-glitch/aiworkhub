@@ -59,3 +59,10 @@ export function expandFuzzyQueryTokens(queryTokens, vocabulary) {
 
   return Array.from(expansions)
 }
+
+/** Match a normalized phrase on whole-token boundaries, not inside other words. */
+export function containsSearchPhrase(text, phrase) {
+  const normalizedPhrase = normalizeSearchText(phrase)
+  if (!normalizedPhrase) return false
+  return ` ${normalizeSearchText(text)} `.includes(` ${normalizedPhrase} `)
+}
