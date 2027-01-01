@@ -39,6 +39,13 @@ import { globalJobSearch } from '@/lib/intelligence/searchEngine'
 import { useAuth } from '@/contexts/AuthContext'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
+import {
+  deleteSavedSearch,
+  loadSavedSearches,
+  renameSavedSearch,
+  saveSavedSearch,
+  type SavedJobSearch,
+} from '@/lib/savedSearches.mjs'
 
 function ProjectCard({
   p,
@@ -254,6 +261,9 @@ export default function FindJobs() {
   const [skill, setSkill] = useState('All work types')
   const [openOnly, setOpenOnly] = useState(false)
   const [remoteOnly, setRemoteOnly] = useState(false)
+  const [savedSearches, setSavedSearches] = useState<SavedJobSearch[]>([])
+  const [savedSearchName, setSavedSearchName] = useState('')
+  const [selectedSavedSearchId, setSelectedSavedSearchId] = useState('')
   const [showFilters, setShowFilters] = useState(false)
   const [showAutoApplyModal, setShowAutoApplyModal] = useState(false)
   const [showIngestionModal, setShowIngestionModal] = useState(false)
@@ -261,6 +271,78 @@ export default function FindJobs() {
 
   const { user } = useAuth()
   const navigate = useNavigate()
+
+  useEffect(() => {
+    setSavedSearches(loadSavedSearches(window.localStorage))
+  }, [])
+
+  const currentSearchFilters = () => ({
+    activeTab,
+    q,
+    selectedSource,
+    selectedCategory,
+    language,
+    level,
+    skill,
+    openOnly,
+    remoteOnly,
+  })
+
+  function handleSaveSearch(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const result = saveSavedSearch(window.localStorage, {
+      name: savedSearchName,
+      filters: currentSearchFilters(),
+    })
+    if (!result.ok) {
+      toast.error(result.reason === 'duplicate'
+        ? 'A saved search already uses that name.'
+        : 'Enter a name and try again.')
+      return
+    }
+    setSavedSearches(result.searches)
+    const created = result.searches[result.searches.length - 1]
+    setSelectedSavedSearchId(created.id)
+    toast.success('Search saved on this device.')
+  }
+
+  function handleLoadSavedSearch() {
+    const saved = savedSearches.find((item) => item.id === selectedSavedSearchId)
+    if (!saved) return
+    const filters = saved.filters
+    setActiveTab(filters.activeTab)
+    setQ(filters.q)
+    setSelectedSource(filters.selectedSource)
+    setSelectedCategory(filters.selectedCategory)
+    setLanguage(filters.language)
+    setLevel(filters.level)
+    setSkill(filters.skill)
+    setOpenOnly(filters.openOnly)
+    setRemoteOnly(filters.remoteOnly)
+    toast.success(`Loaded “${saved.name}”.`)
+  }
+
+  function handleRenameSavedSearch() {
+    if (!selectedSavedSearchId) return
+    const result = renameSavedSearch(window.localStorage, selectedSavedSearchId, savedSearchName)
+    if (!result.ok) {
+      toast.error(result.reason === 'duplicate'
+        ? 'Another saved search already uses that name.'
+        : 'Enter a valid name.')
+      return
+    }
+    setSavedSearches(result.searches)
+    toast.success('Saved search renamed.')
+  }
+
+  function handleDeleteSavedSearch() {
+    if (!selectedSavedSearchId) return
+    const result = deleteSavedSearch(window.localStorage, selectedSavedSearchId)
+    setSavedSearches(result)
+    setSelectedSavedSearchId('')
+    setSavedSearchName('')
+    toast.success('Saved search deleted.')
+  }
 
   async function handleAIFetch() {
     setAiFetching(true)
@@ -567,6 +649,65 @@ export default function FindJobs() {
               <SlidersHorizontal className="size-4" strokeWidth={2} aria-hidden="true" />
               Filters{activeCount > 0 ? ` (${activeCount})` : ''}
             </button>
+          </form>
+
+          <form
+            onSubmit={handleSaveSearch}
+            className="mt-4 grid gap-2 rounded-xl border border-border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,0.9fr)_auto_auto_auto]"
+          >
+            <input
+              value={savedSearchName}
+              onChange={(event) => setSavedSearchName(event.target.value)}
+              maxLength={60}
+              placeholder="Name this search"
+              aria-label="Saved search name"
+              className="h-10 min-w-0 rounded-md border border-input bg-background px-3 text-xs"
+            />
+            <select
+              value={selectedSavedSearchId}
+              onChange={(event) => {
+                const id = event.target.value
+                setSelectedSavedSearchId(id)
+                const selected = savedSearches.find((item) => item.id === id)
+                if (selected) setSavedSearchName(selected.name)
+              }}
+              aria-label="Choose a saved search"
+              className="h-10 min-w-0 rounded-md border border-input bg-background px-3 text-xs"
+            >
+              <option value="">Saved searches ({savedSearches.length})</option>
+              {savedSearches.map((item) => (
+                <option key={item.id} value={item.id}>{item.name}</option>
+              ))}
+            </select>
+            <button type="submit" className="h-10 rounded-md bg-foreground px-3 text-xs font-semibold text-background">
+              Save search
+            </button>
+            <button
+              type="button"
+              disabled={!selectedSavedSearchId}
+              onClick={handleLoadSavedSearch}
+              className="h-10 rounded-md border border-input px-3 text-xs font-semibold disabled:opacity-40"
+            >
+              Load
+            </button>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={!selectedSavedSearchId || !savedSearchName.trim()}
+                onClick={handleRenameSavedSearch}
+                className="h-10 rounded-md border border-input px-3 text-xs font-semibold disabled:opacity-40"
+              >
+                Rename
+              </button>
+              <button
+                type="button"
+                disabled={!selectedSavedSearchId}
+                onClick={handleDeleteSavedSearch}
+                className="h-10 rounded-md border border-input px-3 text-xs font-semibold text-destructive disabled:opacity-40"
+              >
+                Delete
+              </button>
+            </div>
           </form>
 
           {/* Quick Source Filter Pills */}
