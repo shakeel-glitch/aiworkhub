@@ -50,3 +50,33 @@ test('keeps common technical acronyms searchable while ignoring arbitrary short 
   assert.equal(isSearchToken('python'), true)
   assert.equal(isSearchToken('hr'), false)
 })
+
+test('handles insertions and deletions at either token boundary', () => {
+  assert.equal(editDistanceAtMostOne('xpython', 'python'), true)
+  assert.equal(editDistanceAtMostOne('pythonx', 'python'), true)
+  assert.equal(editDistanceAtMostOne('python', 'xpython'), true)
+  assert.equal(editDistanceAtMostOne('python', 'pythonx'), true)
+})
+
+test('rejects transpositions because they require two edits', () => {
+  assert.equal(editDistanceAtMostOne('pyhton', 'python'), false)
+  assert.equal(editDistanceAtMostOne('transcriptoin', 'transcription'), false)
+})
+
+test('chooses a stable lexical candidate when typo candidates tie', () => {
+  assert.deepEqual(
+    expandFuzzyQueryTokens(['caterr'], ['cater', 'catter', 'caterer']),
+    ['cater']
+  )
+})
+
+test('normalizes Unicode compatibility characters and repeated separators', () => {
+  assert.equal(normalizeSearchText('ＡＩ---Trainer___東京'), 'ai trainer 東京')
+})
+
+test('normalizes punctuation consistently for phrase matching', async () => {
+  const { containsSearchPhrase } = await import('../src/lib/intelligence/searchQuality.mjs')
+  assert.equal(containsSearchPhrase('Senior AI/ML—Trainer', 'ai ml trainer'), true)
+  assert.equal(containsSearchPhrase('Senior AI Trainer', 'senior ai'), true)
+  assert.equal(containsSearchPhrase('Senior AI Trainer', 'ai trainer plus'), false)
+})
