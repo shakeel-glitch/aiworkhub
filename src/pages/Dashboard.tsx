@@ -171,9 +171,6 @@ function CandidateResumeModal({
   onClose: () => void
   onScheduleInterview?: (app: JobApplication) => void
 }) {
-  const fallbackDossierUrl = `data:text/plain;charset=utf-8,${encodeURIComponent(
-    `Application\n\nName: ${application.workerName}\nEmail: ${application.workerEmail}\nPhone: ${application.workerPhone || 'Not provided'}\nExperience: ${application.experienceYears || 'Not provided'}\nLanguage: ${application.language}\nSkills: ${(application.skills || []).join(', ') || 'Not provided'}\n\nStatus: ${application.status}\nRole: ${application.projectTitle}\nApplied: ${application.appliedAt}\n\nNote:\n${application.coverNote || 'No note.'}`
-  )}`
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm p-4 overflow-y-auto">
       <div className="relative w-full max-w-2xl rounded-2xl border border-border bg-card p-6 shadow-2xl my-6">
@@ -209,11 +206,11 @@ function CandidateResumeModal({
             </div>
             <div>
               <p className="text-[0.6875rem] text-muted-foreground">Experience</p>
-              <p className="font-bold text-foreground">{application.experienceYears || '1 - 3 years'}</p>
+              <p className="font-bold text-foreground">{application.experienceYears || 'Not provided'}</p>
             </div>
             <div>
               <p className="text-[0.6875rem] text-muted-foreground">Primary Language</p>
-              <p className="font-bold text-foreground">{application.language || 'Hindi'}</p>
+              <p className="font-bold text-foreground">{application.language || 'Not provided'}</p>
             </div>
             <div>
               <p className="text-[0.6875rem] text-muted-foreground">Application Status</p>
@@ -222,7 +219,7 @@ function CandidateResumeModal({
             <div>
               <p className="text-[0.6875rem] text-muted-foreground">Applied On</p>
               <p className="font-medium text-foreground">
-                {application.appliedAt ? new Date(application.appliedAt as string).toLocaleDateString() : 'Recent'}
+                {application.appliedAt ? new Date(application.appliedAt as string).toLocaleDateString() : 'Not recorded'}
               </p>
             </div>
           </div>
@@ -235,7 +232,7 @@ function CandidateResumeModal({
                 Attached Resume Document
               </span>
               <span className="text-[0.6875rem] text-muted-foreground font-normal">
-                {application.resumeFileSize || 'Verified CV'}
+                {application.resumeFileSize || 'Not provided'}
               </span>
             </h4>
 
@@ -265,23 +262,9 @@ function CandidateResumeModal({
                 </a>
               </div>
             ) : (
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-secondary/40 p-3 rounded-lg border border-border">
-                <div className="flex items-center gap-2">
-                  <FileText className="size-4 text-electric" />
-                  <div>
-                    <p className="font-bold text-foreground text-xs">{application.workerName} — Digital Profile Dossier</p>
-                    <p className="text-[0.625rem] text-muted-foreground">Calibration record and qualifications</p>
-                  </div>
-                </div>
-                <a
-                  href={fallbackDossierUrl}
-                  download={`${application.workerName.replace(/\s+/g, '_')}_Dossier.txt`}
-                  className="inline-flex items-center gap-1.5 rounded bg-electric px-3 py-1.5 text-xs font-semibold text-electric-foreground hover:bg-electric/90"
-                >
-                  <Download className="size-3.5" />
-                  Download Candidate Dossier
-                </a>
-              </div>
+              <p className="rounded-lg border border-dashed border-border p-4 text-xs text-muted-foreground">
+                This applicant has not uploaded a resume.
+              </p>
             )}
           </div>
 
@@ -347,7 +330,7 @@ function CandidateResumeModal({
 /* =========================================================================
    PORTAL 1: AI TRAINER / WORKER VIEW
    ========================================================================= */
-function WorkerView({ workerUid }: { workerUid?: string; workerName?: string }) {
+function WorkerView({ workerUid }: { workerUid: string }) {
   const { userProfile } = useAuth()
   const [batches, setBatches] = useState<WorkBatch[]>([])
   const [applications, setApplications] = useState<JobApplication[]>([])
@@ -368,7 +351,7 @@ function WorkerView({ workerUid }: { workerUid?: string; workerName?: string }) 
   const [selectedAppForDossier, setSelectedAppForDossier] = useState<JobApplication | null>(null)
 
   // Worker's Saved Active Resume Profile
-  const uid = workerUid || 'worker-current'
+  const uid = workerUid
   const [resumeProfile, setResumeProfile] = useState<WorkerResumeProfile | null>(() =>
     getWorkerResumeProfile(uid)
   )
@@ -1596,7 +1579,7 @@ function RecruiterView({ companyUid, companyName }: { companyUid?: string; compa
                     <td className="py-2.5">
                       <div className="flex flex-col gap-1">
                         <span className="font-semibold text-foreground">
-                          {app.experienceYears || '1 - 3 yrs'} · {app.language || 'Hindi'}
+                          {app.experienceYears || 'Not provided'} · {app.language || 'Not provided'}
                         </span>
                         <button
                           type="button"
@@ -1776,6 +1759,7 @@ function AdminView() {
   const [coursesList, setCoursesList] = useState<AcademyCourse[]>([])
   const [allCertificatesList, setAllCertificatesList] = useState<WorkerCertificate[]>([])
   const [usersList, setUsersList] = useState<UserProfile[]>([])
+  const [roleUpdatingUid, setRoleUpdatingUid] = useState<string | null>(null)
   const [interviewsList, setInterviewsList] = useState<ScheduledInterview[]>([])
   const [allApplications, setAllApplications] = useState<JobApplication[]>([])
   const [selectedAppForResume, setSelectedAppForResume] = useState<JobApplication | null>(null)
@@ -1800,7 +1784,7 @@ function AdminView() {
   const [newUserName, setNewUserName] = useState('')
   const [newUserEmail, setNewUserEmail] = useState('')
   const [newUserPassword, setNewUserPassword] = useState('')
-  const [newUserRole, setNewUserRole] = useState<UserRole>('admin')
+  const [newUserRole, setNewUserRole] = useState<UserRole>('worker')
 
   // V7 Autonomous Discovery & Global Search Telemetry
   const [v7Stats, setV7Stats] = useState({
@@ -1861,23 +1845,23 @@ function AdminView() {
 
   // WorkHub V9 Continuous 1-Minute Acquisition Telemetry State
   const [v9Telemetry, setV9Telemetry] = useState<{
-    isRunning: boolean
-    cycleCount: number
-    urlsPerMinute: number
-    jobsPerMinute: number
-    p50LatencyMs: number
-    p95LatencyMs: number
-    activeWorkersCount: number
-    dlqCount: number
+    isRunning: boolean | null
+    cycleCount: number | null
+    urlsPerMinute: number | null
+    jobsPerMinute: number | null
+    p50LatencyMs: number | null
+    p95LatencyMs: number | null
+    activeWorkersCount: number | null
+    dlqCount: number | null
   }>({
-    isRunning: true,
-    cycleCount: 24,
-    urlsPerMinute: 8,
-    jobsPerMinute: 6,
-    p50LatencyMs: 380,
-    p95LatencyMs: 890,
-    activeWorkersCount: 4,
-    dlqCount: 0,
+    isRunning: null,
+    cycleCount: null,
+    urlsPerMinute: null,
+    jobsPerMinute: null,
+    p50LatencyMs: null,
+    p95LatencyMs: null,
+    activeWorkersCount: null,
+    dlqCount: null,
   })
   const [v9Operating, setV9Operating] = useState(false)
 
@@ -1889,19 +1873,23 @@ function AdminView() {
         if (data.telemetry) {
           const t = data.telemetry
           setV9Telemetry({
-            isRunning: t.isRunning,
-            cycleCount: t.cycleCount,
-            urlsPerMinute: t.metrics?.urlsPerMinute || 8,
-            jobsPerMinute: t.metrics?.jobsPerMinute || 6,
-            p50LatencyMs: t.metrics?.p50LatencyMs || 380,
-            p95LatencyMs: t.metrics?.p95LatencyMs || 890,
-            activeWorkersCount: t.workerTelemetry?.workers?.length || 4,
-            dlqCount: t.workerTelemetry?.dlqCount || 0,
+            isRunning: typeof t.isRunning === 'boolean' ? t.isRunning : null,
+            cycleCount: typeof t.cycleCount === 'number' ? t.cycleCount : null,
+            urlsPerMinute: typeof t.metrics?.urlsPerMinute === 'number' ? t.metrics.urlsPerMinute : null,
+            jobsPerMinute: typeof t.metrics?.jobsPerMinute === 'number' ? t.metrics.jobsPerMinute : null,
+            p50LatencyMs: typeof t.metrics?.p50LatencyMs === 'number' ? t.metrics.p50LatencyMs : null,
+            p95LatencyMs: typeof t.metrics?.p95LatencyMs === 'number' ? t.metrics.p95LatencyMs : null,
+            activeWorkersCount: Array.isArray(t.workerTelemetry?.workers) ? t.workerTelemetry.workers.length : null,
+            dlqCount: typeof t.workerTelemetry?.dlqCount === 'number' ? t.workerTelemetry.dlqCount : null,
           })
         }
       }
     } catch {}
   }
+
+  useEffect(() => {
+    void fetchV9Telemetry()
+  }, [])
 
   async function handleToggleV9Scheduler() {
     setV9Operating(true)
@@ -2110,11 +2098,19 @@ function AdminView() {
   }
 
   async function handleRoleChange(uid: string, nextRole: UserRole) {
-    await updateUserRole(uid, nextRole)
-    setUsersList((prev) =>
-      prev.map((u) => (u.uid === uid ? { ...u, role: nextRole } : u))
-    )
-    toast.success(`User role updated to ${nextRole}!`)
+    if (roleUpdatingUid) return
+    setRoleUpdatingUid(uid)
+    try {
+      await updateUserRole(uid, nextRole)
+      setUsersList((prev) =>
+        prev.map((u) => (u.uid === uid ? { ...u, role: nextRole } : u))
+      )
+      toast.success(`User role updated to ${nextRole}.`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not update this user role.')
+    } finally {
+      setRoleUpdatingUid(null)
+    }
   }
 
   async function handleToggleVerification(uid: string, current: boolean) {
@@ -2267,7 +2263,7 @@ function AdminView() {
                   "rounded-full px-2.5 py-0.5 text-[0.625rem] font-bold shadow-xs",
                   v9Telemetry.isRunning ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-muted text-muted-foreground"
                 )}>
-                  {v9Telemetry.isRunning ? '24/7 Continuous Loop (Active)' : 'Scheduler Paused'}
+                  {v9Telemetry.isRunning === null ? 'Status unavailable' : v9Telemetry.isRunning ? 'Scheduler running' : 'Scheduler paused'}
                 </span>
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
@@ -2278,7 +2274,7 @@ function AdminView() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={v9Operating}
+              disabled={v9Operating || v9Telemetry.isRunning === null}
               onClick={handleToggleV9Scheduler}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold shadow-sm transition-all disabled:opacity-50",
@@ -2288,7 +2284,7 @@ function AdminView() {
               )}
             >
               <Activity className="size-3.5" />
-              {v9Telemetry.isRunning ? 'Pause 60s Scheduler' : 'Start 60s Scheduler'}
+              {v9Telemetry.isRunning === null ? 'Status unavailable' : v9Telemetry.isRunning ? 'Pause scheduler' : 'Start scheduler'}
             </button>
             <button
               type="button"
@@ -2299,7 +2295,7 @@ function AdminView() {
               <RefreshCw className={cn("size-3.5", v9Operating && "animate-spin")} />
               Poll 1-Min Priority Sources
             </button>
-            {v9Telemetry.dlqCount > 0 && (
+            {(v9Telemetry.dlqCount ?? 0) > 0 && (
               <button
                 type="button"
                 disabled={v9Operating}
@@ -2307,7 +2303,7 @@ function AdminView() {
                 className="inline-flex items-center gap-1.5 rounded-lg bg-destructive/15 text-destructive px-3.5 py-2 text-xs font-bold hover:bg-destructive/25 transition-all"
               >
                 <AlertCircle className="size-3.5" />
-                Replay DLQ ({v9Telemetry.dlqCount})
+                Replay DLQ ({v9Telemetry.dlqCount ?? '—'})
               </button>
             )}
           </div>
@@ -2317,37 +2313,37 @@ function AdminView() {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <div className="rounded-xl border border-border bg-secondary/30 p-3">
             <p className="text-[0.6875rem] font-medium text-muted-foreground">Discovery Workers</p>
-            <p className="mt-1 font-display text-xl font-black text-foreground">{v9Telemetry.activeWorkersCount}</p>
+            <p className="mt-1 font-display text-xl font-black text-foreground">{v9Telemetry.activeWorkersCount ?? '—'}</p>
             <p className="text-[0.625rem] text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5">Atomic Lease Guard</p>
           </div>
 
           <div className="rounded-xl border border-border bg-secondary/30 p-3">
             <p className="text-[0.6875rem] font-medium text-muted-foreground">URLs Processed / Min</p>
-            <p className="mt-1 font-display text-xl font-black text-foreground">{v9Telemetry.urlsPerMinute} / min</p>
+            <p className="mt-1 font-display text-xl font-black text-foreground">{v9Telemetry.urlsPerMinute === null ? '—' : `${v9Telemetry.urlsPerMinute} / min`}</p>
             <p className="text-[0.625rem] text-electric font-semibold mt-0.5">ETag 304 Protected</p>
           </div>
 
           <div className="rounded-xl border border-border bg-secondary/30 p-3">
             <p className="text-[0.6875rem] font-medium text-muted-foreground">Jobs Discovered / Min</p>
-            <p className="mt-1 font-display text-xl font-black text-foreground">{v9Telemetry.jobsPerMinute} / min</p>
+            <p className="mt-1 font-display text-xl font-black text-foreground">{v9Telemetry.jobsPerMinute === null ? '—' : `${v9Telemetry.jobsPerMinute} / min`}</p>
             <p className="text-[0.625rem] text-purple-600 dark:text-purple-400 font-semibold mt-0.5">High-Priority Feed</p>
           </div>
 
           <div className="rounded-xl border border-border bg-secondary/30 p-3">
             <p className="text-[0.6875rem] font-medium text-muted-foreground">Discovery-to-Index P50</p>
-            <p className="mt-1 font-display text-xl font-black text-emerald-600 dark:text-emerald-400">{v9Telemetry.p50LatencyMs} ms</p>
+            <p className="mt-1 font-display text-xl font-black text-emerald-600 dark:text-emerald-400">{v9Telemetry.p50LatencyMs === null ? '—' : `${v9Telemetry.p50LatencyMs} ms`}</p>
             <p className="text-[0.625rem] text-emerald-600 font-semibold mt-0.5">Target: &lt; 60s</p>
           </div>
 
           <div className="rounded-xl border border-border bg-secondary/30 p-3">
             <p className="text-[0.6875rem] font-medium text-muted-foreground">Discovery-to-Index P95</p>
-            <p className="mt-1 font-display text-xl font-black text-emerald-600 dark:text-emerald-400">{v9Telemetry.p95LatencyMs} ms</p>
+            <p className="mt-1 font-display text-xl font-black text-emerald-600 dark:text-emerald-400">{v9Telemetry.p95LatencyMs === null ? '—' : `${v9Telemetry.p95LatencyMs} ms`}</p>
             <p className="text-[0.625rem] text-emerald-600 font-semibold mt-0.5">P95 &lt; 60s Verified</p>
           </div>
 
           <div className="rounded-xl border border-border bg-secondary/30 p-3">
             <p className="text-[0.6875rem] font-medium text-muted-foreground">DLQ Failures</p>
-            <p className="mt-1 font-display text-xl font-black text-foreground">{v9Telemetry.dlqCount}</p>
+            <p className="mt-1 font-display text-xl font-black text-foreground">{v9Telemetry.dlqCount ?? '—'}</p>
             <p className="text-[0.625rem] text-muted-foreground font-semibold mt-0.5">Zero Lost Events</p>
           </div>
         </div>
@@ -2368,7 +2364,7 @@ function AdminView() {
               <strong>SSRF Guard:</strong> RFC 1918 &amp; Metadata Blocked
             </span>
           </div>
-          <span className="font-mono text-emerald-700 dark:text-emerald-400">Cycles Executed: #{v9Telemetry.cycleCount}</span>
+          <span className="font-mono text-emerald-700 dark:text-emerald-400">Cycles Executed: #{v9Telemetry.cycleCount ?? '—'}</span>
         </div>
       </div>
 
@@ -2422,13 +2418,13 @@ function AdminView() {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <div className="rounded-xl border border-border bg-secondary/30 p-3">
             <p className="text-[0.6875rem] font-medium text-muted-foreground">Discovered Domains</p>
-            <p className="mt-1 font-display text-xl font-black text-foreground">{v7Stats.webGraph.domainCount || 11}</p>
+            <p className="mt-1 font-display text-xl font-black text-foreground">{v7Stats.webGraph.domainCount}</p>
             <p className="text-[0.625rem] text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5">Verified Hosts</p>
           </div>
 
           <div className="rounded-xl border border-border bg-secondary/30 p-3">
             <p className="text-[0.6875rem] font-medium text-muted-foreground">Career Portals Found</p>
-            <p className="mt-1 font-display text-xl font-black text-foreground">{v7Stats.webGraph.careerPageCount || 11}</p>
+            <p className="mt-1 font-display text-xl font-black text-foreground">{v7Stats.webGraph.careerPageCount}</p>
             <p className="text-[0.625rem] text-electric font-semibold mt-0.5">ATS &amp; Career Desks</p>
           </div>
 
@@ -2440,13 +2436,13 @@ function AdminView() {
 
           <div className="rounded-xl border border-border bg-secondary/30 p-3">
             <p className="text-[0.6875rem] font-medium text-muted-foreground">Frontier Backlog</p>
-            <p className="mt-1 font-display text-xl font-black text-foreground">{v7Stats.frontier.totalQueued || 11}</p>
+            <p className="mt-1 font-display text-xl font-black text-foreground">{v7Stats.frontier.totalQueued}</p>
             <p className="text-[0.625rem] text-muted-foreground font-semibold mt-0.5">Prioritized URLs</p>
           </div>
 
           <div className="rounded-xl border border-border bg-secondary/30 p-3">
             <p className="text-[0.6875rem] font-medium text-muted-foreground">Crawled &amp; Verified</p>
-            <p className="mt-1 font-display text-xl font-black text-foreground">{v7Stats.frontier.totalVisited || externalJobsList.length}</p>
+            <p className="mt-1 font-display text-xl font-black text-foreground">{v7Stats.frontier.totalVisited}</p>
             <p className="text-[0.625rem] text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5">Polite Leases</p>
           </div>
 
@@ -2665,7 +2661,7 @@ function AdminView() {
                       {app.projectTitle}
                     </td>
                     <td className="py-2.5 text-muted-foreground">
-                      {app.experienceYears || '1 - 3 yrs'} · {app.language || 'Hindi'}
+                      {app.experienceYears || 'Not provided'} · {app.language || 'Not provided'}
                     </td>
                     <td className="py-2.5">
                       <span className="rounded bg-electric/15 px-2 py-0.5 text-[0.625rem] font-bold text-electric">
@@ -2991,8 +2987,9 @@ function AdminView() {
               <div>
                 <label className="text-[0.6875rem] font-semibold text-muted-foreground">Login Username or Email</label>
                 <input
-                  type="text"
+                  type="email"
                   required
+                  autoComplete="email"
                   value={newUserEmail}
                   onChange={(e) => setNewUserEmail(e.target.value)}
                   placeholder="sarah@company.com"
@@ -3096,7 +3093,7 @@ function AdminView() {
                   <td className="py-2.5 text-right space-x-1">
                     <button
                       type="button"
-                      disabled={u.role === 'worker'}
+                      disabled={u.role === 'worker' || roleUpdatingUid !== null}
                       onClick={() => handleRoleChange(u.uid, 'worker')}
                       className="rounded bg-secondary px-2 py-0.5 text-[0.625rem] font-semibold hover:bg-foreground hover:text-background disabled:opacity-40"
                     >
@@ -3104,7 +3101,7 @@ function AdminView() {
                     </button>
                     <button
                       type="button"
-                      disabled={u.role === 'company'}
+                      disabled={u.role === 'company' || roleUpdatingUid !== null}
                       onClick={() => handleRoleChange(u.uid, 'company')}
                       className="rounded bg-secondary px-2 py-0.5 text-[0.625rem] font-semibold hover:bg-foreground hover:text-background disabled:opacity-40"
                     >
@@ -3112,7 +3109,7 @@ function AdminView() {
                     </button>
                     <button
                       type="button"
-                      disabled={u.role === 'admin'}
+                      disabled={u.role === 'admin' || roleUpdatingUid !== null}
                       onClick={() => handleRoleChange(u.uid, 'admin')}
                       className="rounded bg-secondary px-2 py-0.5 text-[0.625rem] font-semibold hover:bg-foreground hover:text-background disabled:opacity-40"
                     >
@@ -3303,7 +3300,7 @@ export default function Dashboard() {
               </Link>
             </div>
           ) : ((authoritativeRole === 'trainer' && view === 'worker') || (authoritativeRole === 'admin' && view === 'worker')) && (
-            <WorkerView workerUid={user?.uid} workerName={user?.displayName || 'AI Trainer'} />
+            <WorkerView workerUid={user.uid} />
           )}
 
           {/* Recruiter View: Permitted for recruiters or admin preview */}
