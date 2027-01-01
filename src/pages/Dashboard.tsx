@@ -1873,8 +1873,8 @@ function AdminView() {
         if (data.telemetry) {
           const t = data.telemetry
           setV9Telemetry({
-            isRunning: t.isRunning,
-            cycleCount: t.cycleCount,
+            isRunning: typeof t.isRunning === 'boolean' ? t.isRunning : null,
+            cycleCount: typeof t.cycleCount === 'number' ? t.cycleCount : null,
             urlsPerMinute: typeof t.metrics?.urlsPerMinute === 'number' ? t.metrics.urlsPerMinute : null,
             jobsPerMinute: typeof t.metrics?.jobsPerMinute === 'number' ? t.metrics.jobsPerMinute : null,
             p50LatencyMs: typeof t.metrics?.p50LatencyMs === 'number' ? t.metrics.p50LatencyMs : null,
@@ -3093,7 +3093,7 @@ function AdminView() {
                   <td className="py-2.5 text-right space-x-1">
                     <button
                       type="button"
-                      disabled={u.role === 'worker' || roleUpdatingUid === u.uid}
+                      disabled={u.role === 'worker' || roleUpdatingUid !== null}
                       onClick={() => handleRoleChange(u.uid, 'worker')}
                       className="rounded bg-secondary px-2 py-0.5 text-[0.625rem] font-semibold hover:bg-foreground hover:text-background disabled:opacity-40"
                     >
@@ -3101,7 +3101,7 @@ function AdminView() {
                     </button>
                     <button
                       type="button"
-                      disabled={u.role === 'company' || roleUpdatingUid === u.uid}
+                      disabled={u.role === 'company' || roleUpdatingUid !== null}
                       onClick={() => handleRoleChange(u.uid, 'company')}
                       className="rounded bg-secondary px-2 py-0.5 text-[0.625rem] font-semibold hover:bg-foreground hover:text-background disabled:opacity-40"
                     >
@@ -3109,7 +3109,7 @@ function AdminView() {
                     </button>
                     <button
                       type="button"
-                      disabled={u.role === 'admin' || roleUpdatingUid === u.uid}
+                      disabled={u.role === 'admin' || roleUpdatingUid !== null}
                       onClick={() => handleRoleChange(u.uid, 'admin')}
                       className="rounded bg-secondary px-2 py-0.5 text-[0.625rem] font-semibold hover:bg-foreground hover:text-background disabled:opacity-40"
                     >
