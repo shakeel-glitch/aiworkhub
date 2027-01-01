@@ -2295,7 +2295,7 @@ function AdminView() {
               <RefreshCw className={cn("size-3.5", v9Operating && "animate-spin")} />
               Poll 1-Min Priority Sources
             </button>
-            {v9Telemetry.dlqCount > 0 && (
+            {(v9Telemetry.dlqCount ?? 0) > 0 && (
               <button
                 type="button"
                 disabled={v9Operating}
