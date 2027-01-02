@@ -14,11 +14,14 @@
 
 import type { ExternalJob, AiJobCategory } from '../externalJobs'
 import { generateDenseVector128, cosineSimilarity128 } from './vectorEngine'
+import { containsSearchPhrase, expandFuzzyQueryTokens, isSearchToken, normalizeSearchText } from './searchQuality.mjs'
 
 export interface SearchQueryOptions {
   query: string
   category?: AiJobCategory | 'All'
   isRemoteOnly?: boolean
+  sourceId?: string
+  language?: string
   requiredSkills?: string[]
   country?: string
   limit?: number
@@ -92,11 +95,9 @@ export function expandQuery(query: string): string {
 }
 
 function tokenize(text: string): string[] {
-  return (text || '')
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
+  return normalizeSearchText(text)
     .split(/\s+/)
-    .filter((w) => w.length > 2 && !STOP_WORDS.has(w))
+    .filter((w) => isSearchToken(w) && !STOP_WORDS.has(w))
 }
 
 export class GlobalJobSearchEngine {
@@ -122,7 +123,7 @@ export class GlobalJobSearchEngine {
     for (const job of jobs) {
       if (job.status === 'expired') continue
 
-      const content = `${job.title} ${job.company} ${job.blurb || ''} ${(job.skills || []).join(' ')} ${(job.languages || []).join(' ')}`
+      const content = `${job.title} ${job.company} ${job.blurb || ''} ${job.description || ''} ${job.category || ''} ${job.location || ''} ${job.sourceName || ''} ${(job.skills || []).join(' ')} ${(job.languages || []).join(' ')}`
       const tokens = tokenize(content)
       const termFrequencies = new Map<string, number>()
 
@@ -191,13 +192,18 @@ export class GlobalJobSearchEngine {
       query,
       category,
       isRemoteOnly,
+      sourceId,
+      language,
       requiredSkills,
       country,
       limit = 20,
     } = options
 
-    const expandedQueryText = expandQuery(query)
+    const expandedQueryText = expandQuery(normalizeSearchText(query))
     const queryTokens = tokenize(expandedQueryText)
+    const fuzzyTokens = expandFuzzyQueryTokens(queryTokens, this.invertedIndex.keys())
+    const rankedQueryTokens = Array.from(new Set([...queryTokens, ...fuzzyTokens]))
+    const normalizedQuery = normalizeSearchText(query)
     const queryVector = query.trim() ? generateDenseVector128(expandedQueryText) : []
 
     // 1. Pre-filter by metadata
@@ -211,11 +217,17 @@ export class GlobalJobSearchEngine {
       if (isRemoteOnly && !j.isRemote) {
         continue
       }
+      if (sourceId && j.sourceId !== sourceId) {
+        continue
+      }
+      if (language && !(j.languages || []).some((item) => item.toLowerCase() === language.toLowerCase())) {
+        continue
+      }
       if (country && j.countryEligibility && !j.countryEligibility.includes(country) && !j.countryEligibility.includes('Global')) {
         continue
       }
       if (requiredSkills && requiredSkills.length > 0) {
-        const hasSkill = requiredSkills.some((s) => (j.skills || []).includes(s))
+        const hasSkill = requiredSkills.every((s) => (j.skills || []).some((jobSkill) => jobSkill.toLowerCase() === s.toLowerCase()))
         if (!hasSkill) continue
       }
 
@@ -224,10 +236,31 @@ export class GlobalJobSearchEngine {
 
     if (candidates.length === 0) return []
 
+    // Empty searches are a browse experience, not a semantic similarity query.
+    // Use a stable newest-first order rather than arbitrary vector/freshness scores.
+    if (queryTokens.length === 0) {
+      return candidates
+        .slice()
+        .sort((a, b) => {
+          const aTime = Date.parse(a.job.publishedAt || '') || 0
+          const bTime = Date.parse(b.job.publishedAt || '') || 0
+          return bTime - aTime || a.job.id.localeCompare(b.job.id)
+        })
+        .slice(0, limit)
+        .map((doc) => ({
+          job: doc.job,
+          score: 0,
+          bm25Rank: undefined,
+          vectorRank: undefined,
+          matchReasons: ['Newest listing'],
+          relevanceConfidence: 0,
+        }))
+    }
+
     // 2. Compute BM25 scores
     const bm25Scored = candidates.map((doc) => ({
       doc,
-      score: queryTokens.length > 0 ? this.scoreBM25(doc, queryTokens) : 1.0,
+      score: this.scoreBM25(doc, rankedQueryTokens),
     }))
     bm25Scored.sort((a, b) => b.score - a.score)
 
@@ -256,6 +289,22 @@ export class GlobalJobSearchEngine {
       let rrfScore = (1.0 / (k_rrf + r_bm25)) + (1.0 / (k_rrf + r_vec))
 
       const matchReasons: string[] = []
+      const exactTitleOrCompanyPhrase =
+        containsSearchPhrase(j.title, normalizedQuery) || containsSearchPhrase(j.company, normalizedQuery)
+      const exactContentPhrase = containsSearchPhrase(
+        `${j.title} ${j.company} ${j.blurb || ''} ${j.description || ''} ${j.location || ''} ${j.category || ''}`,
+        normalizedQuery
+      )
+      if (exactTitleOrCompanyPhrase) {
+        rrfScore *= 1.35
+        matchReasons.push('Exact title or company phrase')
+      } else if (exactContentPhrase) {
+        rrfScore *= 1.12
+        matchReasons.push('Exact phrase match')
+      }
+      if (fuzzyTokens.some((token) => doc.termFrequencies.has(token))) {
+        matchReasons.push('Typo-tolerant keyword match')
+      }
       if (r_bm25 <= 5 && queryTokens.length > 0) {
         matchReasons.push('Top lexical keyword match')
       }
@@ -287,7 +336,13 @@ export class GlobalJobSearchEngine {
       }
     })
 
-    finalResults.sort((a, b) => b.score - a.score)
+    finalResults.sort((a, b) => {
+      const scoreDifference = b.score - a.score
+      if (scoreDifference !== 0) return scoreDifference
+      const aTime = Date.parse(a.job.publishedAt || '') || 0
+      const bTime = Date.parse(b.job.publishedAt || '') || 0
+      return bTime - aTime || a.job.id.localeCompare(b.job.id)
+    })
     return finalResults.slice(0, limit)
   }
 
@@ -379,17 +434,47 @@ export class GlobalJobSearchEngine {
     return this.documents.size
   }
 
+  /** Remove an old document from every index structure before it is replaced or expires. */
+  private removeIndexedDocument(jobId: string): void {
+    const existing = this.documents.get(jobId)
+    if (!existing) return
+
+    this.documents.delete(jobId)
+    this.totalDocLength -= existing.docLength
+
+    for (const term of existing.termFrequencies.keys()) {
+      const postings = this.invertedIndex.get(term)
+      postings?.delete(jobId)
+      if (!postings || postings.size === 0) this.invertedIndex.delete(term)
+
+      const frequency = this.docFrequencies.get(term) || 0
+      if (frequency <= 1) this.docFrequencies.delete(term)
+      else this.docFrequencies.set(term, frequency - 1)
+    }
+
+    this.avgDocLength = this.documents.size > 0
+      ? this.totalDocLength / this.documents.size
+      : 0
+  }
+
   /**
    * Incrementally indexes a single verified job immediately into the BM25 inverted index
    * and dense 128D vector store without requiring a full reindex.
    */
   public indexJobImmediately(job: ExternalJob): { success: boolean; latencyMs: number } {
     const t0 = performance.now()
-    if (!job || !job.id || job.status === 'expired') {
+    if (!job || !job.id) {
       return { success: false, latencyMs: 0 }
     }
+    if (job.status === 'expired') {
+      this.removeIndexedDocument(job.id)
+      return { success: false, latencyMs: Number(Math.max(0.01, performance.now() - t0).toFixed(2)) }
+    }
 
-    const content = `${job.title} ${job.company} ${job.blurb || ''} ${(job.skills || []).join(' ')} ${(job.languages || []).join(' ')}`
+    // Remove prior postings and document-frequency counts before re-indexing.
+    this.removeIndexedDocument(job.id)
+
+    const content = `${job.title} ${job.company} ${job.blurb || ''} ${job.description || ''} ${job.category || ''} ${job.location || ''} ${job.sourceName || ''} ${(job.skills || []).join(' ')} ${(job.languages || []).join(' ')}`
     const tokens = tokenize(content)
     const termFrequencies = new Map<string, number>()
 
@@ -398,12 +483,6 @@ export class GlobalJobSearchEngine {
     }
 
     const docLength = tokens.length
-
-    // If document previously existed, remove its old length from total
-    const existing = this.documents.get(job.id)
-    if (existing) {
-      this.totalDocLength -= existing.docLength
-    }
 
     this.totalDocLength += docLength
     const vector = generateDenseVector128(content)
